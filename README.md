@@ -1,36 +1,125 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+﻿# LexPay
 
-## Getting Started
+Payment and invoice management application built using Next.js, TypeScript, Neon PostgreSQL, and Razorpay test-mode integration.
 
-First, run the development server:
+## Technology Stack
+- Next.js 16 and React 19
+- TypeScript
+- Neon PostgreSQL
+- Razorpay
+- JWT authentication
+- bcryptjs
+- Zod
+- Playwright
+- ESLint
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Implemented Features
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Authentication
+- Customer login
+- Email validation and normalization
+- bcrypt password verification
+- JWT-based sessions
+- HTTP-only session cookie
+- Logout
+- Login rate limiting: 5 failed attempts trigger a 15-minute email-based block
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Payments
+- Payment order API
+- Payment verification API
+- Webhook signature verification
+- Duplicate webhook protection
+- Payment history API
+- Refund API and refund history
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Invoices
+- Invoice API
+- PostgreSQL invoice records
+- Invoice frontend integration and secure document download remain pending.
 
-## Learn More
+## Database Migrations
+1. database/001_initial_schema.sql
+2. database/002_login_rate_limits.sql
 
-To learn more about Next.js, take a look at the following resources:
+Apply migrations in order using the Neon SQL console.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Environment Variables
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Configure these in `.env.local`:
 
-## Deploy on Vercel
+- DATABASE_URL
+- SESSION_SECRET
+- PAYMENT_PROVIDER
+- MOCK_PAYMENT_SECRET
+- RAZORPAY_KEY_ID
+- RAZORPAY_KEY_SECRET
+- RAZORPAY_WEBHOOK_SECRET
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Never commit credentials or `.env.local`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Run Locally
+
+Install dependencies:
+
+    npm install
+
+Start development server:
+
+    npm run dev
+
+Open http://localhost:3000
+
+## Available Commands
+
+    npm run dev
+    npm run lint
+    npx tsc --noEmit
+    npm test
+    npm run build
+    npm run start
+
+## API Routes
+
+Authentication:
+- POST /api/auth/login
+- POST /api/auth/logout
+- GET /api/auth/me
+
+Payments:
+- POST /api/payments/orders
+- POST /api/payments/verify
+- POST /api/payments/webhook
+- GET /api/payments/history
+- POST /api/payments/refunds
+
+Invoices:
+- GET /api/invoices
+
+Health:
+- GET /api/health/db
+
+## Testing
+
+Run end-to-end tests:
+
+    npm test
+
+Run TypeScript, lint, and production build checks:
+
+    npx tsc --noEmit
+    npm run lint
+    npm run build
+
+## Payment Status
+
+Razorpay backend integration is present. Complete checkout and end-to-end payment verification still require testing with Razorpay test credentials.
+
+Do not consider this production-ready until payment and refund workflows are fully verified.
+
+## Deployment
+
+Deploy on a Next.js-compatible hosting platform after configuring environment variables and applying database migrations.
+
+## Project Status
+
+LexPay is under development. Some frontend integrations and complete payment workflows remain pending final verification.
