@@ -34,6 +34,39 @@ type PaymentHistoryResponse = {
   };
 };
 
+type Invoice = {
+  invoice_id: number;
+  invoice_number: string;
+  description: string;
+  amount_paise: number | string;
+  currency: string;
+  status: string;
+  created_at: string;
+};
+
+type InvoiceResponse = {
+  status: string;
+  invoices: Invoice[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+};
+type SupportTicket = {
+  id: number;
+  subject: string;
+  message: string;
+  status: "open" | "in_progress" | "resolved" | "closed";
+  created_at: string;
+  updated_at: string;
+};
+
+type SupportResponse = {
+  status: string;
+  tickets: SupportTicket[];
+};
 export default function Home() {
   const [customer, setCustomer] = useState<Customer | null>(null);
 
@@ -61,7 +94,112 @@ export default function Home() {
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentError, setPaymentError] = useState("");
   const [paymentRefresh, setPaymentRefresh] = useState(0);
+  // Invoice list state
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [invoicePage, setInvoicePage] = useState(1);
+  const [invoiceTotalPages, setInvoiceTotalPages] = useState(0);
+  const [invoiceTotal, setInvoiceTotal] = useState(0);
+  const [invoiceLoading, setInvoiceLoading] = useState(false);
+  const [invoiceError, setInvoiceError] = useState("");
+  const [invoiceRefresh, setInvoiceRefresh] = useState(0);
+  // Customer support state
+  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [supportSubject, setSupportSubject] = useState("");
+  const [supportMessage, setSupportMessage] = useState("");
+  const [supportLoading, setSupportLoading] = useState(false);
+  const [supportSubmitting, setSupportSubmitting] = useState(false);
+  const [supportError, setSupportError] = useState("");
+  const [supportNotice, setSupportNotice] = useState("");
+  const [supportRefresh, setSupportRefresh] = useState(0);
 
+  // Load support tickets belonging to the authenticated customer
+  useEffect(() => {
+    if (activeTab !== "Support" || authState !== "authenticated") return;
+
+    let cancelled = false;
+
+    async function loadSupportTickets() {
+      setSupportLoading(true);
+      setSupportError("");
+
+      try {
+        const response = await fetch("/api/support", {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Unable to load support requests.");
+        }
+
+        const result = data as SupportResponse;
+
+        if (!cancelled) {
+          setSupportTickets(result.tickets ?? []);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setSupportError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load support requests."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setSupportLoading(false);
+        }
+      }
+    }
+
+    void loadSupportTickets();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, authState, supportRefresh]);
+
+  async function handleSupportSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (supportSubmitting) return;
+
+    setSupportSubmitting(true);
+    setSupportError("");
+    setSupportNotice("");
+
+    try {
+      const response = await fetch("/api/support", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject: supportSubject,
+          message: supportMessage,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Unable to submit support request.");
+      }
+
+      setSupportSubject("");
+      setSupportMessage("");
+      setSupportNotice("Your support request has been submitted.");
+      setSupportRefresh((value) => value + 1);
+    } catch (error) {
+      setSupportError(
+        error instanceof Error
+          ? error.message
+          : "Unable to submit support request."
+      );
+    } finally {
+      setSupportSubmitting(false);
+    }
+  }
   // Verify customer session
   async function loadCustomer() {
     try {
@@ -207,6 +345,57 @@ export default function Home() {
     };
   }, [authState, activeTab, paymentPage, paymentRefresh]);
 
+  // Fetch invoices for the authenticated customer
+  useEffect(() => {
+    if (activeTab !== "Invoices") return;
+
+    let cancelled = false;
+
+    async function loadInvoices() {
+      setInvoiceLoading(true);
+      setInvoiceError("");
+
+      try {
+        const response = await fetch(
+          `/api/invoices?page=${invoicePage}&limit=10`,
+          { cache: "no-store" }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Unable to load invoices.");
+        }
+
+        const result = data as InvoiceResponse;
+
+        if (!cancelled) {
+          setInvoices(result.invoices ?? []);
+          setInvoiceTotal(result.pagination?.total ?? 0);
+          setInvoiceTotalPages(result.pagination?.totalPages ?? 0);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setInvoices([]);
+          setInvoiceError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load invoices."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setInvoiceLoading(false);
+        }
+      }
+    }
+
+    void loadInvoices();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, invoicePage, invoiceRefresh]);
   // Customer login
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -743,20 +932,135 @@ export default function Home() {
           )}
 
           {activeTab === "Invoices" && (
-            <section className="rounded-xl border border-[#e8e5dc] bg-white p-7">
-              <h2 className="text-lg font-semibold">
-                Invoice workspace
-              </h2>
+            <section className="rounded-xl border border-[#e8e5dc] bg-white p-6 sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">Your invoices</h2>
+                  <p className="mt-1 text-sm text-gray-500">
+                    View invoices linked to your account.
+                  </p>
+                </div>
 
-              <p className="mt-2 text-sm leading-6 text-gray-500">
-                Your customer invoice list needs a dedicated,
-                customer-scoped API and secure document download.
-                Those integrations are not connected yet.
-              </p>
-
-              <div className="mt-6 rounded-lg bg-[#f6f5f1] p-5 text-sm text-gray-600">
-                Invoice data is not connected to this screen yet.
+                <button
+                  type="button"
+                  onClick={() => setInvoiceRefresh((value) => value + 1)}
+                  disabled={invoiceLoading}
+                  className="rounded-lg border border-[#e8e5dc] px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  {invoiceLoading ? "Refreshing..." : "Refresh"}
+                </button>
               </div>
+
+              <div className="mt-5 rounded-lg bg-[#f6f5f1] p-4">
+                <p className="text-sm text-gray-500">Total invoices</p>
+                <p className="mt-1 text-2xl font-semibold">{invoiceTotal}</p>
+              </div>
+
+              {invoiceLoading && (
+                <p className="mt-6 text-sm text-gray-500">
+                  Loading your invoices...
+                </p>
+              )}
+
+              {!invoiceLoading && invoiceError && (
+                <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4">
+                  <p className="text-sm text-red-700">{invoiceError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setInvoiceRefresh((value) => value + 1)}
+                    className="mt-3 text-sm font-semibold text-red-700 underline"
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+
+              {!invoiceLoading && !invoiceError && invoices.length === 0 && (
+                <div className="mt-6 rounded-lg border border-dashed border-[#e8e5dc] p-8 text-center">
+                  <h3 className="font-medium text-gray-800">
+                    No invoices yet
+                  </h3>
+                  <p className="mt-2 text-sm text-gray-500">
+                    Your invoices will appear here when they are created.
+                  </p>
+                </div>
+              )}
+
+              {!invoiceLoading && !invoiceError && invoices.length > 0 && (
+                <div className="mt-6 space-y-3">
+                  {invoices.map((invoice) => (
+                    <article
+                      key={invoice.invoice_id}
+                      className="rounded-lg border border-[#e8e5dc] p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-gray-900">
+                            {invoice.invoice_number}
+                          </h3>
+                          <p className="mt-1 break-words text-sm text-gray-500">
+                            {invoice.description}
+                          </p>
+                        </div>
+
+                        <span className="rounded-full bg-[#f6f5f1] px-3 py-1 text-xs font-medium capitalize text-gray-700">
+                          {invoice.status.replaceAll("_", " ")}
+                        </span>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#eeeae2] pt-3">
+                        <p className="text-sm text-gray-500">
+                          {new Date(invoice.created_at).toLocaleDateString(
+                            "en-IN",
+                            {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            }
+                          )}
+                        </p>
+
+                        <p className="font-semibold text-gray-900">
+                          {new Intl.NumberFormat("en-IN", {
+                            style: "currency",
+                            currency: invoice.currency || "INR",
+                          }).format(Number(invoice.amount_paise) / 100)}
+                        </p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+
+              {!invoiceLoading && !invoiceError && invoiceTotalPages > 1 && (
+                <div className="mt-6 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    disabled={invoicePage <= 1}
+                    onClick={() => setInvoicePage((page) => Math.max(1, page - 1))}
+                    className="rounded-lg border border-[#e8e5dc] px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+
+                  <p className="text-sm text-gray-500">
+                    Page {invoicePage} of {invoiceTotalPages}
+                  </p>
+
+                  <button
+                    type="button"
+                    disabled={invoicePage >= invoiceTotalPages}
+                    onClick={() =>
+                      setInvoicePage((page) =>
+                        Math.min(invoiceTotalPages, page + 1)
+                      )
+                    }
+                    className="rounded-lg border border-[#e8e5dc] px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
             </section>
           )}
 
@@ -864,7 +1168,7 @@ export default function Home() {
                   payments.length === 0 && (
                     <div className="px-6 py-14 text-center">
                       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#f3f0e8] text-2xl text-[#987338]">
-                        ₹
+                        Ã¢â€šÂ¹
                       </div>
 
                       <h4 className="mt-5 text-lg font-semibold">
@@ -1049,18 +1353,137 @@ export default function Home() {
           )}
 
           {activeTab === "Support" && (
-            <section className="rounded-xl border border-[#e8e5dc] bg-white p-7">
-              <h2 className="text-lg font-semibold">
-                Customer support
-              </h2>
+            <section className="space-y-6">
+              <div className="rounded-xl border border-[#e8e5dc] bg-white p-6 sm:p-7">
+                <h2 className="text-lg font-semibold">Contact customer support</h2>
+                <p className="mt-2 text-sm text-gray-500">
+                  Describe your payment or invoice question. Our team can review your request.
+                </p>
 
-              <p className="mt-2 text-sm leading-6 text-gray-500">
-                Need help with a payment or legal invoice? The support
-                request API and ticket workflow still need to be implemented.
-              </p>
+                <form onSubmit={handleSupportSubmit} className="mt-6 space-y-4">
+                  <div>
+                    <label htmlFor="support-subject" className="mb-2 block text-sm font-medium text-gray-700">
+                      Subject
+                    </label>
+                    <input
+                      id="support-subject"
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={150}
+                      value={supportSubject}
+                      onChange={(event) => setSupportSubject(event.target.value)}
+                      placeholder="e.g. Question about an invoice"
+                      className="w-full rounded-lg border border-[#e8e5dc] px-4 py-3 text-sm outline-none focus:border-[#a17d3d]"
+                    />
+                  </div>
 
-              <div className="mt-6 rounded-lg bg-[#f6f5f1] p-5 text-sm text-gray-600">
-                Support request submission is not connected yet.
+                  <div>
+                    <label htmlFor="support-message" className="mb-2 block text-sm font-medium text-gray-700">
+                      Message
+                    </label>
+                    <textarea
+                      id="support-message"
+                      required
+                      minLength={10}
+                      maxLength={5000}
+                      rows={5}
+                      value={supportMessage}
+                      onChange={(event) => setSupportMessage(event.target.value)}
+                      placeholder="Explain how we can help..."
+                      className="w-full resize-y rounded-lg border border-[#e8e5dc] px-4 py-3 text-sm outline-none focus:border-[#a17d3d]"
+                    />
+                    <p className="mt-1 text-right text-xs text-gray-400">
+                      {supportMessage.length}/5000
+                    </p>
+                  </div>
+
+                  {supportError && (
+                    <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                      {supportError}
+                    </p>
+                  )}
+
+                  {supportNotice && (
+                    <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">
+                      {supportNotice}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={supportSubmitting}
+                    className="rounded-lg bg-[#14242b] px-5 py-3 text-sm font-semibold text-white hover:bg-[#243b45] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {supportSubmitting ? "Submitting..." : "Submit support request"}
+                  </button>
+                </form>
+              </div>
+
+              <div className="rounded-xl border border-[#e8e5dc] bg-white p-6 sm:p-7">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold">My support requests</h2>
+                    <p className="mt-1 text-sm text-gray-500">
+                      Your latest support requests and their current status.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={supportLoading}
+                    onClick={() => setSupportRefresh((value) => value + 1)}
+                    className="rounded-lg border border-[#e8e5dc] px-4 py-2 text-sm font-medium disabled:opacity-50"
+                  >
+                    {supportLoading ? "Refreshing..." : "Refresh"}
+                  </button>
+                </div>
+
+                {supportLoading && (
+                  <p className="mt-5 text-sm text-gray-500">Loading support requests...</p>
+                )}
+
+                {!supportLoading && supportError && (
+                  <p role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-sm text-red-700">
+                    {supportError}
+                  </p>
+                )}
+
+                {!supportLoading && !supportError && supportTickets.length === 0 && (
+                  <div className="mt-5 rounded-lg border border-dashed border-[#e8e5dc] p-7 text-center">
+                    <p className="font-medium text-gray-800">No support requests yet</p>
+                    <p className="mt-2 text-sm text-gray-500">
+                      Your submitted requests will appear here.
+                    </p>
+                  </div>
+                )}
+
+                {!supportLoading && !supportError && supportTickets.length > 0 && (
+                  <div className="mt-5 space-y-3">
+                    {supportTickets.map((ticket) => (
+                      <article key={ticket.id} className="rounded-lg border border-[#e8e5dc] p-4">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h3 className="font-semibold text-gray-900">
+                              {ticket.subject}
+                            </h3>
+                            <p className="mt-1 text-xs text-gray-500">
+                              Ticket #{ticket.id} · {new Date(ticket.created_at).toLocaleDateString("en-IN")}
+                            </p>
+                          </div>
+
+                          <span className="rounded-full bg-[#f6f5f1] px-3 py-1 text-xs font-medium capitalize text-gray-700">
+                            {ticket.status.replaceAll("_", " ")}
+                          </span>
+                        </div>
+
+                        <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-gray-600">
+                          {ticket.message}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                )}
               </div>
             </section>
           )}
